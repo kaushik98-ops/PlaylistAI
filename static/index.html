@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playlist AI</title>
+<meta name="description" content="Describe a mood, a length, or what to leave out. Get a sequenced playlist.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%2314122b'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23ffcf45' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23ffcf45'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#14122b; --ink-2:#1c1a3a; --ink-3:#2a2650; --line:#38336a;
+  --text:#f0ecff; --muted:#aba6d8; --sun:#ffcf45; --sun-ink:#2a1f00;
+  --bad:#ff9a9a; --good:#86e8b8;
+  --display:"Bricolage Grotesque","Avenir Next","Segoe UI",system-ui,sans-serif;
+  --body:"Instrument Sans","Segoe UI",system-ui,-apple-system,sans-serif;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box}
+html{color-scheme:dark;scroll-padding-top:1.5rem}
+body{
+  margin:0;background:var(--ink);color:var(--text);font:400 1.0625rem/1.55 var(--body);
+  -webkit-font-smoothing:antialiased;min-height:100vh;
+}
+body::before{ /* paper-grain so the flat ink never looks dead */
+  content:"";position:fixed;inset:0;pointer-events:none;opacity:.07;z-index:0;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.wrap{position:relative;z-index:1;max-width:1080px;margin:0 auto;padding:0 clamp(1rem,4vw,2.5rem)}
+:focus-visible{outline:2px solid var(--sun);outline-offset:3px;border-radius:6px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+[hidden]{display:none!important}
+
+/* header */
+header{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1.4rem 0;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:.65rem;font:800 1.25rem/1 var(--display);letter-spacing:-.01em}
+.brand svg{width:30px;height:30px;animation:spin 14s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.status{display:flex;gap:.5rem;flex-wrap:wrap;font-size:.84rem}
+.pill{display:inline-flex;align-items:center;gap:.45rem;padding:.28rem .7rem;border-radius:999px;background:var(--ink-2);border:1px solid var(--line);color:var(--muted)}
+.pill i{width:.5rem;height:.5rem;border-radius:50%;background:var(--good);flex:none}
+.pill.warn i{background:var(--sun)} .pill.bad i{background:var(--bad)}
+.pill button{all:unset;cursor:pointer;text-decoration:underline;color:var(--text)}
+
+/* hero */
+.hero{padding:clamp(1.5rem,5vw,3.5rem) 0 1.4rem}
+h1{font:800 clamp(2.7rem,7.2vw,5.4rem)/.95 var(--display);letter-spacing:-.035em;margin:0 0 1rem;max-width:12ch;text-wrap:balance}
+.lede{max-width:46ch;color:var(--muted);margin:0 0 1.8rem;font-size:1.1rem}
+.compose{background:var(--ink-2);border:1px solid var(--line);border-radius:18px;padding:1rem 1rem .9rem;max-width:820px}
+.compose:focus-within{border-color:var(--sun)}
+textarea{
+  width:100%;background:transparent;border:0;resize:none;color:var(--text);font:500 1.3rem/1.4 var(--body);
+  padding:.35rem .4rem;outline:none;min-height:3.9rem;
+}
+textarea::placeholder{color:#6f6aa3}
+.row-opts{display:flex;align-items:end;gap:1rem;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:.6rem;padding-top:.8rem}
+.field{display:flex;flex-direction:column;gap:.2rem;font-size:.82rem;color:var(--muted)}
+.field input[type=number]{width:5.4rem;background:var(--ink);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:.45rem .6rem;font:inherit;font-size:1rem}
+.field input[type=number]:focus{outline:2px solid var(--sun);outline-offset:1px}
+.check{display:flex;align-items:center;gap:.5rem;font-size:.95rem;color:var(--text);cursor:pointer;padding-bottom:.35rem}
+.check input{accent-color:var(--sun);width:1.1rem;height:1.1rem}
+.go{
+  margin-left:auto;background:var(--sun);color:var(--sun-ink);border:0;border-radius:999px;padding:.75rem 1.6rem;
+  font:700 1.05rem/1 var(--body);cursor:pointer;transition:transform .15s var(--ease),filter .15s;
+}
+.go:hover{filter:brightness(1.07)} .go:active{transform:scale(.97)}
+.go[disabled]{opacity:.65;cursor:progress}
+.try{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-top:1rem;max-width:820px;font-size:.9rem;color:var(--muted)}
+.try button{all:unset;cursor:pointer;padding:.3rem .75rem;border-radius:6px;border:1px dashed var(--line);color:var(--text);font-size:.88rem}
+.try button:hover{border-color:var(--sun);color:var(--sun)}
+.try button:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+
+/* ribbon: the one memorable thing */
+.ribbon-wrap{margin:1.2rem 0 0}
+.ribbon{display:flex;align-items:center;justify-content:space-between;gap:3px;height:190px}
+.bar{
+  flex:1;max-width:22px;height:calc(var(--h,.55) * 100%);min-height:6px;border-radius:999px;
+  background:oklch(.82 .12 var(--hue,285));
+  transition:height 1s var(--ease),background-color .7s,opacity .2s,transform .6s var(--ease);
+  transition-delay:calc(var(--i) * 9ms),calc(var(--i) * 9ms),0s,0s;
+  cursor:default;
+}
+.ribbon:not(.has-arc) .bar{animation:breathe 2.8s ease-in-out infinite;animation-delay:calc(var(--i) * -110ms);background:oklch(.55 .06 285)}
+.ribbon.busy .bar{animation-duration:.8s;background:oklch(.82 .13 85)}
+@keyframes breathe{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+.ribbon.focus .bar:not(.on){opacity:.25}
+.caption{display:flex;justify-content:space-between;gap:1rem;color:var(--muted);font-size:.88rem;margin-top:.6rem}
+
+/* result */
+#result{padding:2.2rem 0 1rem}
+#result h2{font:800 clamp(2rem,5vw,3.4rem)/1 var(--display);letter-spacing:-.03em;margin:0 0 .6rem;text-wrap:balance}
+.desc{max-width:60ch;color:var(--muted);margin:0 0 1.2rem}
+.figures{display:flex;gap:2.2rem;flex-wrap:wrap;margin:0 0 1.2rem}
+.figures div{display:flex;flex-direction:column}
+.figures b{font:800 2rem/1 var(--display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.figures span{color:var(--muted);font-size:.86rem}
+.chips{display:flex;flex-wrap:wrap;gap:.45rem;margin:0 0 1.2rem}
+.chip{padding:.2rem .6rem;border-radius:6px;background:var(--ink-3);font-size:.84rem;color:var(--text)}
+.chip.note{background:transparent;border:1px solid var(--line);color:var(--muted)}
+.toolbar{display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:1rem}
+.btn{
+  all:unset;cursor:pointer;box-sizing:border-box;padding:.5rem 1rem;border-radius:999px;border:1px solid var(--line);
+  color:var(--text);font:500 .95rem/1.2 var(--body);transition:border-color .15s,color .15s;
+}
+.btn:hover{border-color:var(--sun);color:var(--sun)} .btn:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+
+.tracks{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.track{
+  --hue:285;position:relative;display:grid;grid-template-columns:2.6rem 1fr auto auto;gap:.2rem 1rem;align-items:center;
+  padding:.95rem .5rem .95rem .9rem;border-bottom:1px solid var(--line);transition:background-color .2s;
+}
+.track::before{content:"";position:absolute;left:0;top:.7rem;bottom:.7rem;width:3px;border-radius:3px;background:oklch(.82 .12 var(--hue))}
+.track.hot,.track:hover{background:var(--ink-2)}
+.track.fresh{animation:fresh 1.4s var(--ease)}
+@keyframes fresh{0%{background:oklch(.4 .1 85)}100%{background:transparent}}
+.num{font:800 1.4rem/1 var(--display);color:#6f6aa3;font-variant-numeric:tabular-nums}
+.main{min-width:0}
+.t{font:600 1.1rem/1.25 var(--body);overflow-wrap:anywhere}
+.a{color:var(--muted);font-size:.95rem}
+.why{grid-column:2/-1;color:var(--muted);font-size:.9rem;max-width:72ch;margin:.1rem 0 0}
+.meta{display:flex;align-items:center;gap:.6rem;font-size:.88rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.genre{padding:.15rem .55rem;border-radius:6px;background:oklch(.3 .07 var(--hue));color:oklch(.9 .09 var(--hue));font-size:.82rem}
+.exp{border:1px solid var(--muted);border-radius:3px;padding:0 .3rem;font-size:.72rem;line-height:1.3}
+.acts{display:flex;gap:.15rem}
+.ico{
+  all:unset;cursor:pointer;display:grid;place-items:center;width:2.4rem;height:2.4rem;border-radius:50%;color:var(--muted);
+  transition:color .15s,background-color .15s;
+}
+.ico:hover{color:var(--sun);background:var(--ink-3)} .ico:focus-visible{outline:2px solid var(--sun);outline-offset:1px}
+.ico[disabled]{opacity:.35;cursor:not-allowed}
+.ico svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ico[aria-pressed=true]{color:var(--sun)} .ico[aria-pressed=true] svg{fill:currentColor}
+
+.tweak{margin:2rem 0 0;padding:1.2rem;border:1px solid var(--line);border-radius:14px;background:var(--ink-2);max-width:820px}
+.tweak h3{margin:0 0 .2rem;font:800 1.3rem/1.2 var(--display);letter-spacing:-.01em}
+.tweak p{margin:0 0 .9rem;color:var(--muted);font-size:.92rem}
+.tweak .line{display:flex;gap:.6rem;flex-wrap:wrap}
+.tweak input[type=text]{flex:1 1 16rem;background:var(--ink);border:1px solid var(--line);border-radius:999px;color:var(--text);padding:.65rem 1rem;font:inherit}
+.tweak input[type=text]:focus{outline:2px solid var(--sun);outline-offset:1px}
+.tweak .go{margin-left:0;padding:.65rem 1.3rem;font-size:1rem}
+
+/* clarify */
+#clarify{padding:2rem 0}
+#clarify h2{font:800 clamp(1.6rem,4vw,2.4rem)/1.1 var(--display);letter-spacing:-.02em;margin:0 0 1rem;max-width:24ch}
+#clarify .line{display:flex;gap:.6rem;flex-wrap:wrap;max-width:620px}
+#clarify input{flex:1 1 14rem;background:var(--ink-2);border:1px solid var(--line);border-radius:999px;color:var(--text);padding:.7rem 1.1rem;font:inherit}
+#clarify input:focus{outline:2px solid var(--sun);outline-offset:1px}
+#clarify .go{margin-left:0}
+
+footer{margin:3.5rem 0 2.5rem;padding-top:1.2rem;border-top:1px solid var(--line);color:var(--muted);font-size:.88rem;display:flex;gap:1.2rem;flex-wrap:wrap;justify-content:space-between}
+footer a{color:var(--text)}
+
+.toasts{position:fixed;left:50%;bottom:1.2rem;transform:translateX(-50%);z-index:10;display:flex;flex-direction:column;gap:.5rem;width:min(92vw,460px)}
+.toast{background:var(--ink-3);border:1px solid var(--line);border-left:4px solid var(--sun);border-radius:10px;padding:.7rem 1rem;box-shadow:0 8px 30px rgb(0 0 0/.35);animation:pop .3s var(--ease)}
+.toast.err{border-left-color:var(--bad)} .toast.ok{border-left-color:var(--good)}
+@keyframes pop{from{transform:translateY(10px);opacity:0}}
+
+@media (max-width:720px){
+  .track{grid-template-columns:2rem 1fr auto;padding-left:.8rem}
+  .track .meta{grid-column:2/3;grid-row:2;flex-wrap:wrap}
+  .track .acts{grid-column:3;grid-row:1/3}
+  .why{grid-column:2/-1}
+  .go{margin-left:0;width:100%}
+  .ribbon{height:150px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#1c1a3a" stroke="#38336a"/><circle cx="16" cy="16" r="11" fill="none" stroke="#38336a"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="#38336a"/><circle cx="16" cy="16" r="4" fill="#ffcf45"/><circle cx="16" cy="16" r="1" fill="#14122b"/></svg>
+      Playlist AI
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" id="hero">
+      <h1>Say the mood. Get the mix.</h1>
+      <p class="lede">Describe a vibe, a length, or what to leave out. Playlist AI picks tracks from its catalog and orders them into an energy arc.</p>
+      <form class="compose" id="compose" autocomplete="off">
+        <label for="prompt" class="sr-only">Describe your playlist</label>
+        <textarea id="prompt" rows="2" maxlength="500" placeholder="rainy Sunday focus, no vocals, 90 min" required></textarea>
+        <div class="row-opts">
+          <label class="field">Length in minutes<input type="number" id="minutes" min="5" max="600" placeholder="auto" inputmode="numeric"></label>
+          <button class="go" id="go" type="submit">Make my mix</button>
+        </div>
+      </form>
+      <div class="try" id="try"><span>Try:</span></div>
+    </section>
+
+    <section class="ribbon-wrap" aria-label="Energy across the playlist">
+      <div class="ribbon" id="ribbon" aria-hidden="true"></div>
+      <div class="caption"><span id="cap-left">Your mix will draw itself here.</span><span id="cap-right"></span></div>
+      <p class="sr-only" id="arc-summary"></p>
+    </section>
+
+    <section id="clarify" hidden aria-live="polite">
+      <h2 id="clarify-q"></h2>
+      <form class="line" id="clarify-form" autocomplete="off">
+        <label for="clarify-a" class="sr-only">Your answer</label>
+        <input id="clarify-a" type="text" maxlength="200" placeholder="Type your answer" required>
+        <button class="go" type="submit">Try again</button>
+      </form>
+    </section>
+
+    <section id="result" hidden>
+      <h2 id="r-title"></h2>
+      <p class="desc" id="r-desc"></p>
+      <div class="figures" id="r-figures"></div>
+      <div class="chips" id="r-chips"></div>
+      <div class="toolbar">
+        <button class="btn" id="copy" type="button">Copy track list</button>
+        <button class="btn" id="again" type="button">Start a new mix</button>
+      </div>
+      <ol class="tracks" id="tracks"></ol>
+
+      <form class="tweak" id="tweak" autocomplete="off">
+        <h3>Change the mix</h3>
+        <p id="tweak-hint">Tell it what to change. Locked tracks stay put.</p>
+        <div class="line">
+          <label for="instr" class="sr-only">What should change</label>
+          <input type="text" id="instr" maxlength="200" placeholder="more energetic, no rock" required>
+          <button class="go" type="submit">Remake the mix</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <footer>
+    <span>Demo catalog of 400 generated tracks, not real songs.</span>
+    <a href="/docs" target="_blank" rel="noopener">API docs</a>
+  </footer>
+</div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const API = new URLSearchParams(location.search).get("api") || "";
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- tiny DOM helper (text is always set as text, never as HTML) ---------- */
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "style") el.style.cssText = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+const ICONS = {
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  swap: '<path d="M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2"/><path d="M21 4v5h-5M3 20v-5h5"/>',
+  heart: '<path d="M12 21s-7-4.6-9.3-9A5.2 5.2 0 0 1 12 6a5.2 5.2 0 0 1 9.3 6C19 16.4 12 21 12 21z"/>',
+};
+function icon(name) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); s.innerHTML = ICONS[name]; // static strings only
+  return s;
+}
+
+/* ---------- API ---------- */
+class ApiError extends Error { constructor(msg, status) { super(msg); this.status = status; } }
+async function api(path, { method = "GET", body } = {}) {
+  let r;
+  try {
+    r = await fetch(API + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  } catch { throw new ApiError("Can't reach the server. Check that it is running, then try again.", 0); }
+  const data = await r.json().catch(() => null);
+  if (!r.ok) {
+    const code = data?.error?.code, msg = data?.error?.message;
+    if (r.status === 429) throw new ApiError("Too many requests. Wait a minute, then try again.", 429);
+    if (code === "policy_blocked") throw new ApiError("That request isn't allowed. Try describing a mood or genre instead.", r.status);
+    if (r.status === 404) throw new ApiError("That playlist is gone (the server was restarted). Make a new mix.", 404);
+    throw new ApiError(msg || `Something went wrong (${r.status}).`, r.status);
+  }
+  return data;
+}
+
+/* ---------- state ---------- */
+const state = { playlist: null, prompt: "", locked: new Set(), liked: new Set(), busy: false };
+const GENRE_HUE = { lofi: 255, jazz: 75, rock: 25, pop: 350, hiphop: 305, electronic: 205, classical: 150, ambient: 230, indie: 120, folk: 55, bollywood: 330, metal: 10 };
+const hue = g => GENRE_HUE[g] ?? 285;
+const fmtTime = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/* ---------- ribbon ---------- */
+const BAR_N = 64, ribbon = $("#ribbon"), bars = [];
+for (let i = 0; i < BAR_N; i++) { const b = h("span", { class: "bar", style: `--i:${i}` }); bars.push(b); ribbon.append(b); }
+function focusTrack(i) {
+  bars.forEach(b => b.classList.toggle("on", i != null && +b.dataset.t === i));
+  ribbon.classList.toggle("focus", i != null);
+  document.querySelectorAll(".track").forEach(r => r.classList.toggle("hot", i != null && +r.dataset.i === i));
+}
+function drawArc(tracks) {
+  const n = tracks.length, e = tracks.map(t => t.energy ?? 0.5);
+  bars.forEach((b, i) => {
+    const x = n > 1 ? (i / (BAR_N - 1)) * (n - 1) : 0, lo = Math.floor(x), hi = Math.min(n - 1, lo + 1);
+    const v = e[lo] + (e[hi] - e[lo]) * (x - lo), ti = Math.min(n - 1, Math.floor((i / BAR_N) * n));
+    b.style.setProperty("--h", (0.14 + 0.86 * v).toFixed(3));
+    b.style.setProperty("--hue", hue(tracks[ti].genre));
+    b.dataset.t = ti;
+    b.onmouseenter = () => focusTrack(ti); b.onmouseleave = () => focusTrack(null);
+    b.onclick = () => { const row = $(`.track[data-i="${ti}"]`); row?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" }); focusTrack(ti); };
+  });
+  ribbon.classList.remove("busy"); ribbon.classList.add("has-arc");
+  const lo = Math.min(...e), hi = Math.max(...e), first = e[0], last = e[n - 1];
+  $("#arc-summary").textContent = `Energy runs from ${Math.round(first * 100)} percent to ${Math.round(last * 100)} percent across ${n} tracks, between ${Math.round(lo * 100)} and ${Math.round(hi * 100)} percent.`;
+  $("#cap-left").textContent = "Energy across the playlist, track by track.";
+  $("#cap-right").textContent = "Hover a bar to find its track.";
+}
+function resetArc() {
+  ribbon.classList.remove("has-arc", "busy", "focus");
+  bars.forEach(b => { b.style.removeProperty("--h"); b.style.removeProperty("--hue"); b.onmouseenter = b.onmouseleave = b.onclick = null; b.classList.remove("on"); });
+  $("#cap-left").textContent = "Your mix will draw itself here."; $("#cap-right").textContent = ""; $("#arc-summary").textContent = "";
+}
+
+/* ---------- toasts ---------- */
+function toast(msg, kind = "") {
+  const t = h("div", { class: `toast ${kind}` }, msg);
+  $("#toasts").append(t); setTimeout(() => t.remove(), 5200);
+}
+
+/* ---------- status chip ---------- 
+async function loadStatus() {
+  const box = $("#status"); box.replaceChildren();
+  try {
+    const s = await api("/readyz");
+    const emb = s.embedding || "", llm = s.llm || "none";
+    box.append(
+      h("span", { class: "pill " + (emb.startsWith("hash") ? "warn" : "") }, h("i"), emb.startsWith("hash") ? "Basic matching" : `Matching: ${emb}`),
+      h("span", { class: "pill " + (llm === "none" ? "warn" : "") }, h("i"), llm === "none" ? "Keyword mode, no AI key" : `AI writing: ${llm}`)
+    );
+  } catch {
+    box.append(h("span", { class: "pill bad" }, h("i"), "Server not reachable ", h("button", { type: "button", onclick: loadStatus }, "Retry")));
+  }
+}
+  */
+
+/* ---------- constraint chips in plain words ---------- */
+function explain(c) {
+  const [k, v] = c.split(/=(.*)/s);
+  const map = {
+    explicit_ok: () => (v === "False" ? "Clean tracks only" : null),
+    instrumental_only: () => (v === "True" ? "Instrumental only" : null),
+    max_per_artist: () => `At most ${v} per artist`,
+    region: () => (v && v !== "ALL" ? `Region ${v}` : null),
+    languages: () => `Languages: ${v}`,
+    excluded_genres: () => `No ${v.replaceAll(",", ", ")}`,
+    excluded_artists: () => `No ${v.replaceAll(",", ", ")}`,
+    intent_source: () => (v.startsWith("llm") ? "Request read by AI" : "Request read by keywords"),
+    narration: () => (v === "llm" ? "Text written by AI" : "Standard text"),
+    locked: () => (+v ? `${v} locked` : null),
+  };
+  if (c === "injection_attempt_stripped") return ["Odd instructions ignored", true];
+  if (k in map) { const out = map[k](); return out ? [out, k === "intent_source" || k === "narration" || k === "max_per_artist"] : null; }
+  return [c, true];
+}
+
+/* ---------- render ---------- */
+function showPlaylist(p, fresh = new Set()) {
+  state.playlist = p;
+  state.locked = new Set([...state.locked].filter(id => p.tracks.some(t => t.track_id === id)));
+  $("#clarify").hidden = true; $("#result").hidden = false;
+  $("#r-title").textContent = p.title || "Your mix";
+  $("#r-desc").textContent = p.description || "";
+  const secs = p.tracks.reduce((a, t) => a + (t.duration_sec || 0), 0);
+  const bpm = Math.round(p.tracks.reduce((a, t) => a + (t.tempo || 0), 0) / Math.max(1, p.tracks.length));
+  const hrs = Math.floor(secs / 3600), mins = Math.round((secs % 3600) / 60);
+  $("#r-figures").replaceChildren(
+    h("div", {}, h("b", {}, p.tracks.length), h("span", {}, "tracks")),
+    h("div", {}, h("b", {}, hrs ? `${hrs}h ${mins}m` : `${mins} min`), h("span", {}, "total length")),
+    h("div", {}, h("b", {}, bpm || "n/a"), h("span", {}, "average BPM"))
+  );
+  $("#r-chips").replaceChildren(...(p.constraints_applied || []).map(explain).filter(Boolean).map(([t, soft]) => h("span", { class: "chip" + (soft ? " note" : "") }, t)));
+  renderTracks(p.tracks, fresh);
+  drawArc(p.tracks);
+  updateLockHint();
+}
+function renderTracks(tracks, fresh) {
+  $("#tracks").replaceChildren(...tracks.map((t, i) => {
+    const locked = state.locked.has(t.track_id), liked = state.liked.has(t.track_id);
+    return h("li", { class: "track" + (fresh.has(t.track_id) ? " fresh" : ""), "data-i": i, style: `--hue:${hue(t.genre)}`, onmouseenter: () => focusTrack(i), onmouseleave: () => focusTrack(null) },
+      h("span", { class: "num" }, t.position),
+      h("div", { class: "main" }, h("div", { class: "t" }, t.title || t.track_id), h("div", { class: "a" }, t.artist || "")),
+      h("div", { class: "meta" },
+        t.genre && h("span", { class: "genre" }, t.genre),
+        t.explicit && h("span", { class: "exp", title: "Explicit" }, "E"),
+        t.tempo != null && h("span", {}, `${t.tempo} BPM`),
+        t.duration_sec != null && h("span", {}, fmtTime(t.duration_sec))),
+      h("div", { class: "acts" },
+        h("button", { class: "ico", type: "button", "aria-pressed": String(liked), "aria-label": `Like ${t.title}`, title: "Like", onclick: () => like(t) }, icon("heart")),
+        h("button", { class: "ico", type: "button", "aria-pressed": String(locked), "aria-label": `${locked ? "Unlock" : "Lock"} ${t.title}`, title: locked ? "Unlock" : "Lock in place", onclick: () => toggleLock(t) }, icon("lock")),
+        h("button", { class: "ico", type: "button", disabled: locked, "aria-label": `Replace ${t.title}`, title: locked ? "Unlock to replace" : "Swap for another track", onclick: () => replace(t) }, icon("swap"))),
+      t.reason && h("p", { class: "why" }, t.reason));
+  }));
+}
+function updateLockHint() {
+  const n = state.locked.size;
+  $("#tweak-hint").textContent = n ? `${n} locked ${n === 1 ? "track stays" : "tracks stay"} where ${n === 1 ? "it is" : "they are"}.` : "Tell it what to change. Lock tracks you want to keep.";
+}
+
+/* ---------- actions ---------- */
+function setBusy(on) {
+  state.busy = on; ribbon.classList.toggle("busy", on);
+  document.querySelectorAll(".go").forEach(b => { b.disabled = on; });
+  $("#go").textContent = on ? "Mixing" : "Make my mix";
+  document.body.setAttribute("aria-busy", on);
+}
+async function run(fn) {
+  if (state.busy) return;
+  setBusy(true);
+    try { await fn(); } catch (e) { toast(e.message || "Something went wrong.", "err");  if (e.status === 0) loadStatus(); }
+  finally { setBusy(false); }
+}
+function generate(prompt) {
+  return run(async () => {
+    state.prompt = prompt;
+    const body = { prompt }, mins = +$("#minutes").value;
+    if (mins) body.target_minutes = mins;
+    const data = await api("/v1/playlists/generate", { method: "POST", body });
+    state.locked.clear(); state.liked.clear();
+    if (data.clarifying_question) {
+      $("#result").hidden = true; resetArc();
+      $("#clarify-q").textContent = data.clarifying_question; $("#clarify").hidden = false; $("#clarify-a").value = ""; $("#clarify-a").focus();
+    } else {
+      showPlaylist(data);
+      $("#ribbon").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    }
+  });
+}
+function toggleLock(t) {
+  state.locked.has(t.track_id) ? state.locked.delete(t.track_id) : state.locked.add(t.track_id);
+  renderTracks(state.playlist.tracks, new Set()); updateLockHint();
+}
+async function like(t) {
+  if (state.liked.has(t.track_id)) return;
+  state.liked.add(t.track_id); renderTracks(state.playlist.tracks, new Set());
+  try { await api(`/v1/playlists/${state.playlist.playlist_id}/feedback`, { method: "POST", body: { type: "like", track_id: t.track_id } }); }
+  catch (e) { state.liked.delete(t.track_id); renderTracks(state.playlist.tracks, new Set()); toast(e.message, "err"); }
+}
+function replace(t) {
+  return run(async () => {
+    const before = new Set(state.playlist.tracks.map(x => x.track_id));
+    const data = await api(`/v1/playlists/${state.playlist.playlist_id}/feedback`, { method: "POST", body: { type: "replace", track_id: t.track_id } });
+    if (!data.tracks) { toast("No other track fits those rules.", ""); return; }
+    showPlaylist(data, new Set(data.tracks.filter(x => !before.has(x.track_id)).map(x => x.track_id)));
+  });
+}
+function remake(instruction) {
+  return run(async () => {
+    const data = await api(`/v1/playlists/${state.playlist.playlist_id}/regenerate`, { method: "POST", body: { instruction, locked_track_ids: [...state.locked] } });
+    const before = new Set(state.playlist.tracks.map(x => x.track_id));
+    showPlaylist(data, new Set(data.tracks.filter(x => !before.has(x.track_id)).map(x => x.track_id)));
+    $("#instr").value = "";
+    $("#ribbon").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  });
+}
+async function copyList() {
+  const text = state.playlist.tracks.map(t => `${t.position}. ${t.title} by ${t.artist} (${fmtTime(t.duration_sec || 0)})`).join("\n");
+  try { await navigator.clipboard.writeText(text); toast("Track list copied.", "ok"); }
+  catch { const ta = h("textarea", { style: "position:fixed;opacity:0" }); ta.value = text; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); toast("Track list copied.", "ok"); }
+}
+
+/* ---------- wiring ---------- */
+$("#compose").addEventListener("submit", e => { e.preventDefault(); const p = $("#prompt").value.trim(); if (p) generate(p); });
+$("#prompt").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $("#compose").requestSubmit(); } });
+$("#clarify-form").addEventListener("submit", e => {
+  e.preventDefault(); const a = $("#clarify-a").value.trim(); if (!a) return;
+  const merged = `${state.prompt}. ${a}`.slice(0, 500); $("#prompt").value = merged; generate(merged);
+});
+$("#tweak").addEventListener("submit", e => { e.preventDefault(); const v = $("#instr").value.trim(); if (v) remake(v); });
+$("#copy").addEventListener("click", copyList);
+$("#again").addEventListener("click", () => {
+  $("#result").hidden = true; $("#clarify").hidden = true; resetArc(); state.playlist = null;
+  window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" }); $("#prompt").focus(); $("#prompt").select();
+});
+for (const ex of ["rainy Sunday focus, no vocals, 90 min", "gym workout, no metal, 45 min", "hindi romantic songs for a drive, clean only", "chill lofi study, 30 min", "happy pop party"])
+  $("#try").append(h("button", { type: "button", onclick: () => { $("#prompt").value = ex; $("#prompt").focus(); } }, ex));
+</script>
+</body>
+</html>
